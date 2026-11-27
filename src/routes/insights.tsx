@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { monthTitle } from "@/components/home-view";
 import { InsightsView } from "@/components/insights-view";
-import { YearView } from "@/components/year-insights";
 import { monthAutoPays } from "@/lib/finance/autopay";
 import { summarize } from "@/lib/finance/selectors";
 import { useSheetStore } from "@/lib/finance/sheet";
@@ -39,33 +37,8 @@ function InsightsPage() {
     setPicked(next);
   }
 
-  if (span === "year") {
-    return (
-      <YearView
-        eyebrow="Insights"
-        year={year}
-        transactions={transactions}
-        canGoForward={year < currentYear}
-        onPrev={() => setPicked(`${Number(year) - 1}-01`)}
-        onNext={() => {
-          const next = String(Number(year) + 1);
-          if (next <= currentYear) setPicked(`${next}-01`);
-        }}
-        onShowMonth={() => setSpan("month")}
-        onOpenMonth={(next) => {
-          if (next <= currentMonth) {
-            setPicked(next);
-            setSpan("month");
-          }
-        }}
-        currentMonth={currentMonth}
-      />
-    );
-  }
-
   return (
     <InsightsView
-      monthLabel={monthTitle(month)}
       month={month}
       summary={summary}
       budget={budget}
@@ -74,7 +47,21 @@ function InsightsPage() {
       canGoForward={month < currentMonth}
       onPrevMonth={() => shift(-1)}
       onNextMonth={() => shift(1)}
-      onShowYear={() => setSpan("year")}
+      span={span}
+      onSpan={setSpan}
+      year={year}
+      canGoYearForward={year < currentYear}
+      onPrevYear={() => setPicked(`${Number(year) - 1}-01`)}
+      onNextYear={() => {
+        const next = String(Number(year) + 1);
+        if (next <= currentYear) setPicked(`${next}-01`);
+      }}
+      onOpenMonth={(next) => {
+        if (next <= currentMonth) {
+          setPicked(next);
+          setSpan("month");
+        }
+      }}
       categoryBudgets={categoryBudgets}
     />
   );

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { format } from "date-fns";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EmptyState } from "@/components/empty-state";
 import { GroupedList } from "@/components/grouped-list";
 import { CategoryIcon } from "@/components/category-icon";
-import { Button } from "@/components/ui/button";
+import { YearView } from "@/components/year-insights";
 import {
   Drawer,
   DrawerBody,
@@ -15,7 +16,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { categoryById, isInvestmentCategory } from "@/lib/finance/categories";
-import type { MonthSummary } from "@/lib/finance/selectors";
+import { yearRollup, type MonthSummary } from "@/lib/finance/selectors";
 import { useSheetStore } from "@/lib/finance/sheet";
 import { useFinanceStore } from "@/lib/finance/store";
 import type { CategoryId } from "@/lib/finance/types";
@@ -24,7 +25,6 @@ import { daysInMonth, parseISODate, startOfMonth, toISODate } from "@/lib/money"
 import { cn } from "@/lib/utils";
 
 export function InsightsView({
-  monthLabel,
   month,
   summary,
   budget,
@@ -33,10 +33,15 @@ export function InsightsView({
   canGoForward,
   onPrevMonth,
   onNextMonth,
-  onShowYear,
+  span,
+  onSpan,
+  year,
+  canGoYearForward,
+  onPrevYear,
+  onNextYear,
+  onOpenMonth,
   categoryBudgets,
 }: {
-  monthLabel: string;
   month: string;
   summary: MonthSummary;
   budget: number;
@@ -45,7 +50,13 @@ export function InsightsView({
   canGoForward: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
-  onShowYear: () => void;
+  span: "month" | "year";
+  onSpan: (span: "month" | "year") => void;
+  year: string;
+  canGoYearForward: boolean;
+  onPrevYear: () => void;
+  onNextYear: () => void;
+  onOpenMonth: (month: string) => void;
   categoryBudgets: Record<string, number>;
 }) {
   const { format: money, todayIso, monthKey: currentMonth } = useSettings();
@@ -108,47 +119,89 @@ export function InsightsView({
   const spentPct = budget > 0 ? Math.min(summary.expense / budget, 1.4) : 0;
   const over = budget > 0 && summary.expense > budget;
   const empty = summary.count === 0;
+  const net = summary.income - summary.expense;
+  const yearNet = yearRollup(transactions, year).reduce(
+    (sum, row) => sum + row.income - row.expense,
+    0,
+  );
+  const shownNet = span === "year" ? yearNet : net;
+  const title = span === "year" ? year : format(parseISODate(`${month}-01`), "MMMM, yyyy");
 
   return (
-    <div className="flex flex-col gap-6 px-5 pt-2 pb-8">
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.18em] text-subtle">
-            Insights
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-fg">
-            {monthLabel}
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            {empty
-              ? "Nothing this month yet."
-              : rate === null
-                ? "Add income to see a save rate."
-                : rate >= 0
-                  ? `${rate}% of income kept`
-                  : `${Math.abs(rate)}% over income`}
-          </p>
-        </div>
-        <div className="flex items-center gap-1 pt-1">
-          <Button variant="ghost" size="sm" className="rounded-full" onClick={onShowYear}>
-            Year
-          </Button>
-          <Button variant="ghost" size="icon" aria-label="Previous month" onClick={onPrevMonth}>
-            <ChevronLeft className="size-5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Next month"
-            disabled={!canGoForward}
-            onClick={onNextMonth}
+    <div className="flex flex-col gap-4 px-4 pt-2 pb-8">
+      <div className="flex items-end justify-between gap-3">
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={span === "year" ? "Previous year" : "Previous month"}
+            onClick={span === "year" ? onPrevYear : onPrevMonth}
+            className="grid size-7 place-items-center rounded-full text-muted"
           >
-            <ChevronRight className="size-5" />
-          </Button>
+            <ChevronLeft className="size-4" />
+          </button>
+          <h1 className="font-display text-xl font-semibold tracking-tight text-fg">{title}</h1>
+          <button
+            type="button"
+            aria-label={span === "year" ? "Next year" : "Next month"}
+            disabled={span === "year" ? !canGoYearForward : !canGoForward}
+            onClick={span === "year" ? onNextYear : onNextMonth}
+            className="grid size-7 place-items-center rounded-full text-muted disabled:opacity-30"
+          >
+            <ChevronRight className="size-4" />
+          </button>
         </div>
-      </header>
+        <p className="pb-0.5 text-right text-xs text-muted">
+          {span === "year" ? "This year" : "This month"}{" "}
+          <span className={cn("font-medium tabular-nums", shownNet < 0 ? "text-expense" : "text-fg")}>
+            {shownNet < 0 ? "−" : ""}
+            {money(Math.abs(shownNet))}
+          </span>
+        </p>
+      </div>
 
-      {empty ? (
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-4 text-sm">
+          <button
+            type="button"
+            onClick={() => onSpan("year")}
+            className={span === "year" ? "font-medium text-fg" : "text-muted"}
+          >
+            <span className="mr-1.5 inline-block size-1.5 rounded-full bg-invest align-middle" />
+            Yearly
+          </button>
+          <button
+            type="button"
+            onClick={() => onSpan("month")}
+            className={span === "month" ? "font-medium text-fg" : "text-muted"}
+          >
+            <span className="mr-1.5 inline-block size-1.5 rounded-full bg-income align-middle" />
+            Monthly
+          </button>
+        </div>
+        <button
+          type="button"
+          aria-label="Add entry"
+          onClick={onAdd}
+          className="grid size-9 place-items-center rounded-full bg-raised text-fg"
+        >
+          <Plus className="size-4" strokeWidth={2.25} />
+        </button>
+      </div>
+
+      {span === "year" ? (
+        <YearView
+          embedded
+          eyebrow="Insights"
+          year={year}
+          transactions={transactions}
+          canGoForward={canGoYearForward}
+          onPrev={onPrevYear}
+          onNext={onNextYear}
+          onShowMonth={() => onSpan("month")}
+          onOpenMonth={onOpenMonth}
+          currentMonth={currentMonth}
+        />
+      ) : empty ? (
         <EmptyState
           title="No picture yet"
           body="Add an expense or some income this month and the bars will fill in."
@@ -161,8 +214,13 @@ export function InsightsView({
             <Stat label="In" value={money(summary.income)} tone="income" />
             <Stat label="Out" value={money(summary.expense)} tone="expense" />
           </section>
+          {rate !== null ? (
+            <p className="px-1 text-xs text-muted">
+              {rate >= 0 ? `${rate}% of income kept` : `${Math.abs(rate)}% over income`}
+            </p>
+          ) : null}
 
-          <section className="rounded-3xl bg-surface p-4 shadow-card">
+          <section className="rounded-2xl bg-surface p-4 shadow-card">
             <h2 className="text-sm font-medium text-fg">Daily spend</h2>
             <p className="mt-1 mb-3 text-xs text-muted">
               {month === currentMonth
@@ -222,7 +280,7 @@ export function InsightsView({
             )}
           </section>
 
-          <section className="rounded-3xl bg-surface p-4 shadow-card">
+          <section className="rounded-2xl bg-surface p-4 shadow-card">
             <h2 className="mb-3 text-sm font-medium text-fg">Where it went</h2>
             {cats.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">
@@ -246,10 +304,8 @@ export function InsightsView({
               </ul>
             )}
           </section>
-        </>
-      )}
 
-      <section className="rounded-3xl bg-surface p-4 shadow-card">
+          <section className="rounded-2xl bg-surface p-4 shadow-card">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-medium text-fg">Monthly spend limit</h2>
@@ -288,6 +344,8 @@ export function InsightsView({
           </div>
         ) : null}
       </section>
+        </>
+      )}
 
       <Drawer open={categoryId !== null} onOpenChange={(next) => { if (!next) setCategoryId(null); }}>
         <DrawerContent>
@@ -322,7 +380,7 @@ function Stat({
   tone: "income" | "expense";
 }) {
   return (
-    <div className="rounded-3xl bg-surface px-4 py-4 shadow-card">
+    <div className="rounded-2xl bg-surface px-4 py-4 shadow-card">
       <p className="text-xs text-muted">{label}</p>
       <p
         className={cn(

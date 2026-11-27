@@ -1,10 +1,15 @@
-export const APP_VERSION = "1.8.5";
+export const APP_VERSION = "1.8.6";
 
 export const CHANGELOG: {
   version: string;
   date: string;
   items: string[];
 }[] = [
+  {
+    version: "1.8.6",
+    date: "27 Nov 2026",
+    items: ["Insights uses the same month and year layout as the calendar."],
+  },
   {
     version: "1.8.5",
     date: "14 Nov 2026",
