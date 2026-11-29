@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { InsightsView } from "@/components/insights-view";
 import { monthAutoPays } from "@/lib/finance/autopay";
 import { summarize } from "@/lib/finance/selectors";
@@ -8,9 +8,17 @@ import { useFinanceStore } from "@/lib/finance/store";
 import { useSettings } from "@/lib/ledger/use-settings";
 import { addMonths, monthKey, parseISODate } from "@/lib/money";
 
-export const Route = createFileRoute("/insights")({ component: InsightsPage });
+export const Route = createFileRoute("/insights")({
+  validateSearch: (raw: Record<string, unknown>): { month?: string } => ({
+    month:
+      typeof raw.month === "string" && /^\d{4}-\d{2}$/.test(raw.month) ? raw.month : undefined,
+  }),
+  component: InsightsPage,
+});
 
 function InsightsPage() {
+  const { month: requested } = Route.useSearch();
+  const href = useRouterState({ select: (s) => s.location.href });
   const transactions = useFinanceStore((s) => s.transactions);
   const autoPays = useFinanceStore((s) => s.autoPays);
   const budget = useFinanceStore((s) => s.profile.monthlyBudget);
@@ -19,6 +27,12 @@ function InsightsPage() {
   const { monthKey: currentMonth, todayIso } = useSettings();
   const [picked, setPicked] = useState<string | null>(null);
   const [span, setSpan] = useState<"month" | "year">("month");
+
+  useEffect(() => {
+    if (!requested || requested > currentMonth) return;
+    setPicked(requested);
+    setSpan("month");
+  }, [href, requested, currentMonth]);
   const month = picked && picked <= currentMonth ? picked : currentMonth;
   const year = month.slice(0, 4);
   const currentYear = currentMonth.slice(0, 4);

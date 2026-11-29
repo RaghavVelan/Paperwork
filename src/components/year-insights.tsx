@@ -1,10 +1,19 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { yearRollup } from "@/lib/finance/selectors";
 import type { Transaction } from "@/lib/finance/types";
 import { useSettings } from "@/lib/ledger/use-settings";
-import { monthTitle } from "@/components/home-view";
+import { daysInMonth, parseISODate, toISODate } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+function dayKeys(month: string) {
+  const start = parseISODate(`${month}-01`);
+  const count = daysInMonth(start);
+  return Array.from({ length: count }, (_, index) =>
+    toISODate(new Date(start.getFullYear(), start.getMonth(), index + 1)),
+  );
+}
 
 export function YearView({
   eyebrow,
@@ -27,40 +36,63 @@ export function YearView({
   onShowMonth: () => void;
   onOpenMonth: (month: string) => void;
   currentMonth: string;
-  /** Month list only, for a page that already has its own header. */
+  /** Month cards only, for a page that already has its own header. */
   embedded?: boolean;
 }) {
   const { format: money } = useSettings();
   const rows = yearRollup(transactions, year);
   const income = rows.reduce((n, row) => n + row.income, 0);
   const expense = rows.reduce((n, row) => n + row.expense, 0);
-  const max = Math.max(...rows.map((row) => Math.max(row.income, row.expense)), 1);
+  const spent = new Map<string, number>();
+  for (const tx of transactions) {
+    if (tx.type === "income" || !tx.date.startsWith(year)) continue;
+    spent.set(tx.date, (spent.get(tx.date) ?? 0) + tx.amount);
+  }
+  const hottest = Math.max(1, ...spent.values());
 
   const list = (
-    <ul className="flex flex-col gap-2">
+    <ul className="grid grid-cols-2 gap-3">
       {rows.map((row) => {
         const future = row.month > currentMonth;
+        const name = format(parseISODate(`${row.month}-01`), "MMMM");
         return (
           <li key={row.month}>
-            <button
-              type="button"
-              disabled={future}
-              onClick={() => onOpenMonth(row.month)}
-              className="flex w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left shadow-card disabled:opacity-40"
+            <article
+              className={cn(
+                "flex h-full flex-col rounded-3xl bg-surface p-3 shadow-card",
+                future && "opacity-40",
+              )}
             >
-              <span className="w-16 shrink-0 text-sm text-fg">{monthTitle(row.month).split(" ")[0]}</span>
-              <span className="min-w-0 flex-1">
-                <span className="flex h-1.5 overflow-hidden rounded-full bg-raised">
-                  <span
-                    className="h-full bg-expense/80"
-                    style={{ width: `${(row.expense / max) * 100}%` }}
-                  />
-                </span>
-                <span className={cn("mt-1 block text-xs tabular-nums text-muted", row.count === 0 && "text-subtle")}>
-                  {row.count === 0 ? "No entries" : `${money(row.expense)} out · ${money(row.income)} in`}
-                </span>
-              </span>
-            </button>
+              <p className="text-sm font-medium text-fg">{name}</p>
+              <div className="mt-3 grid flex-1 grid-cols-7 gap-[3px]">
+                {dayKeys(row.month).map((iso) => {
+                  const amount = spent.get(iso) ?? 0;
+                  const heat = amount / hottest;
+                  return (
+                    <span
+                      key={iso}
+                      title={amount > 0 ? money(amount) : undefined}
+                      className="aspect-square rounded-[4px] bg-raised"
+                      style={
+                        amount > 0
+                          ? {
+                              backgroundColor: `color-mix(in oklab, var(--color-expense) ${Math.round(28 + heat * 72)}%, var(--color-raised))`,
+                            }
+                          : undefined
+                      }
+                    />
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                disabled={future}
+                onClick={() => onOpenMonth(row.month)}
+                className="mt-3 h-9 w-full rounded-xl bg-raised text-sm font-medium text-fg disabled:opacity-50"
+              >
+                View
+              </button>
+            </article>
           </li>
         );
       })}
