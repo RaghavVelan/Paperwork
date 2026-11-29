@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Repeat, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, Eye, EyeOff, Repeat, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Switch } from "glisse";
@@ -13,9 +13,10 @@ import { kindLabel, type MonthAutoPay } from "@/lib/finance/autopay";
 import { useSheetStore } from "@/lib/finance/sheet";
 import { useFinanceStore } from "@/lib/finance/store";
 import type { DayRollup, MonthSummary } from "@/lib/finance/selectors";
+import { summarize } from "@/lib/finance/selectors";
 import type { Transaction } from "@/lib/finance/types";
 import { useSettings } from "@/lib/ledger/use-settings";
-import { parseISODate } from "@/lib/money";
+import { addMonths, monthKey, parseISODate } from "@/lib/money";
 import { addDaysISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +25,51 @@ function greeting(hour: number, name: string): string {
   const base =
     hour < 5 ? "Late night" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   return who ? `${base}, ${who.split(" ")[0]}` : base;
+}
+
+function SpendCompare({
+  transactions,
+  todayIso,
+  money,
+}: {
+  transactions: Transaction[];
+  todayIso: string;
+  money: (n: number) => string;
+}) {
+  const month = monthKey(todayIso);
+  const previousKey = monthKey(addMonths(parseISODate(`${month}-01`), -1));
+  const current = summarize(transactions, month).expense;
+  const previous = summarize(transactions, previousKey).expense;
+  if (current === 0 && previous === 0) return null;
+  const previousName = format(parseISODate(`${previousKey}-01`), "MMMM");
+  let body = `Spending matches ${previousName}.`;
+  if (previous === 0) {
+    body = `${previousName} had no spending. This month is ${money(current)} so far.`;
+  } else {
+    const pct = Math.round(((current - previous) / previous) * 100);
+    if (pct < 0) body = `You spent ${Math.abs(pct)}% less than ${previousName}.`;
+    else if (pct > 0) body = `You spent ${pct}% more than ${previousName}.`;
+  }
+
+  return (
+    <section className="rounded-3xl bg-surface p-4 shadow-card">
+      <div className="flex gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-raised text-fg">
+          <BarChart3 className="size-5" strokeWidth={1.75} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-fg">Insight</p>
+          <p className="mt-1 text-sm leading-snug text-muted">{body}</p>
+          <Link
+            to="/insights"
+            className="mt-3 inline-flex h-8 items-center rounded-lg border border-border px-3 text-xs font-medium text-fg"
+          >
+            Learn more
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function weekDays(todayIso: string): string[] {
@@ -360,6 +406,8 @@ export function HomeView({
           </div>
         </section>
       )}
+
+      <SpendCompare transactions={transactions} todayIso={todayIso} money={money} />
 
       <section>
         <div className="mb-2 flex items-center justify-between px-0.5">
