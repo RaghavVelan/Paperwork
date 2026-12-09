@@ -15,11 +15,11 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { categoryById, isInvestmentCategory } from "@/lib/finance/categories";
+import { categoryById, isInvestmentCategory, PAYMENTS, paymentLabel } from "@/lib/finance/categories";
 import { yearRollup, type MonthSummary } from "@/lib/finance/selectors";
 import { useSheetStore } from "@/lib/finance/sheet";
 import { useFinanceStore } from "@/lib/finance/store";
-import type { CategoryId } from "@/lib/finance/types";
+import type { CategoryId, PaymentMethod } from "@/lib/finance/types";
 import { useSettings } from "@/lib/ledger/use-settings";
 import { daysInMonth, parseISODate, startOfMonth, toISODate } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -112,6 +112,32 @@ export function InsightsView({
   }, [categoryId, month, transactions]);
   const categoryTotal = categoryRows.reduce((sum, tx) => sum + tx.amount, 0);
   const categoryLabel = categoryId ? categoryById(categoryId, custom).label : "";
+  const pockets = useMemo(() => {
+    let cash = 0;
+    let bank = 0;
+    let cashSpent = 0;
+    let bankSpent = 0;
+    const spent = new Map<PaymentMethod, number>();
+    for (const tx of transactions) {
+      if (!tx.date.startsWith(month)) continue;
+      const signed = tx.type === "income" ? tx.amount : -tx.amount;
+      if (tx.payment === "cash") cash += signed;
+      else bank += signed;
+      if (tx.type === "expense") {
+        spent.set(tx.payment, (spent.get(tx.payment) ?? 0) + tx.amount);
+        if (tx.payment === "cash") cashSpent += tx.amount;
+        else bankSpent += tx.amount;
+      }
+    }
+    const payments = PAYMENTS.map((item) => ({
+      id: item.id,
+      label: item.label,
+      amount: spent.get(item.id) ?? 0,
+    }))
+      .filter((item) => item.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+    return { cash, bank, cashSpent, bankSpent, payments };
+  }, [month, transactions]);
   const rate =
     summary.income > 0
       ? Math.round(((summary.income - summary.expense) / summary.income) * 100)
@@ -210,9 +236,36 @@ export function InsightsView({
         />
       ) : (
         <>
-          <section className="grid grid-cols-2 gap-3">
-            <Stat label="In" value={money(summary.income)} tone="income" />
-            <Stat label="Out" value={money(summary.expense)} tone="expense" />
+          <section className="rounded-3xl bg-surface px-4 pt-3.5 pb-4 shadow-card">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-subtle">Spent</p>
+                <p className="mt-1.5 font-display text-3xl leading-none font-semibold tracking-tight tabular-nums text-expense">
+                  {money(summary.expense)}
+                </p>
+                <p className="mt-2 text-xs leading-snug tabular-nums text-muted">
+                  Cash {money(pockets.cashSpent)}
+                  <span className="mx-1 text-subtle">·</span>
+                  Bank {money(pockets.bankSpent)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-subtle">Balance</p>
+                <p
+                  className={cn(
+                    "mt-1.5 font-display text-3xl leading-none font-semibold tracking-tight tabular-nums",
+                    net < 0 ? "text-expense" : "text-fg",
+                  )}
+                >
+                  {signedMoney(net, money)}
+                </p>
+                <p className="mt-2 text-xs leading-snug tabular-nums text-muted">
+                  Cash {signedMoney(pockets.cash, money)}
+                  <span className="mx-1 text-subtle">·</span>
+                  Bank {signedMoney(pockets.bank, money)}
+                </p>
+              </div>
+            </div>
           </section>
           {rate !== null ? (
             <p className="px-1 text-xs text-muted">
@@ -306,6 +359,36 @@ export function InsightsView({
           </section>
 
           <section className="rounded-2xl bg-surface p-4 shadow-card">
+            <h2 className="mb-3 text-sm font-medium text-fg">How you paid</h2>
+            {pockets.payments.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted">Payment types show up as you spend.</p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {pockets.payments.map((row) => {
+                  const max = pockets.payments[0]?.amount ?? 1;
+                  const pct = summary.expense > 0 ? Math.round((row.amount / summary.expense) * 100) : 0;
+                  return (
+                    <li key={row.id}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-sm text-fg">{paymentLabel(row.id)}</span>
+                        <span className="text-xs tabular-nums text-muted">
+                          {money(row.amount)} · {pct}%
+                        </span>
+                      </div>
+                      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-raised">
+                        <span
+                          className="block h-full rounded-full bg-expense/80"
+                          style={{ width: `${Math.max((row.amount / max) * 100, 4)}%` }}
+                        />
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section className="rounded-2xl bg-surface p-4 shadow-card">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-medium text-fg">Monthly spend limit</h2>
@@ -370,28 +453,8 @@ export function InsightsView({
   );
 }
 
-function Stat({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone: "income" | "expense";
-}) {
-  return (
-    <div className="rounded-2xl bg-surface px-4 py-4 shadow-card">
-      <p className="text-xs text-muted">{label}</p>
-      <p
-        className={cn(
-          "mt-1 font-display text-2xl font-semibold tracking-tight tabular-nums",
-          tone === "income" ? "text-income" : "text-expense",
-        )}
-      >
-        {value}
-      </p>
-    </div>
-  );
+function signedMoney(amount: number, money: (n: number) => string) {
+  return `${amount < 0 ? "−" : ""}${money(Math.abs(amount))}`;
 }
 
 function CategoryBar({
