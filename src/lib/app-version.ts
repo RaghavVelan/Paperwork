@@ -1,10 +1,15 @@
-export const APP_VERSION = "1.8.9";
+export const APP_VERSION = "1.8.10";
 
 export const CHANGELOG: {
   version: string;
   date: string;
   items: string[];
 }[] = [
+  {
+    version: "1.8.10",
+    date: "12 Dec 2026",
+    items: ["Tapping a payment type lists that month’s spending."],
+  },
   {
     version: "1.8.9",
     date: "9 Dec 2026",

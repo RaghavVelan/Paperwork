@@ -64,8 +64,10 @@ export function InsightsView({
   const custom = useFinanceStore((s) => s.categories);
   const openEdit = useSheetStore((s) => s.openEdit);
   const [categoryId, setCategoryId] = useState<CategoryId | null>(null);
+  const [paymentId, setPaymentId] = useState<PaymentMethod | null>(null);
   useEffect(() => {
     setCategoryId(null);
+    setPaymentId(null);
   }, [month]);
   const monthDate = parseISODate(`${month}-01`);
   const start = startOfMonth(monthDate);
@@ -112,6 +114,15 @@ export function InsightsView({
   }, [categoryId, month, transactions]);
   const categoryTotal = categoryRows.reduce((sum, tx) => sum + tx.amount, 0);
   const categoryLabel = categoryId ? categoryById(categoryId, custom).label : "";
+  const paymentRows = useMemo(() => {
+    if (!paymentId) return [];
+    return transactions
+      .filter(
+        (tx) => tx.type === "expense" && tx.payment === paymentId && tx.date.startsWith(month),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  }, [paymentId, month, transactions]);
+  const paymentTotal = paymentRows.reduce((sum, tx) => sum + tx.amount, 0);
   const pockets = useMemo(() => {
     let cash = 0;
     let bank = 0;
@@ -369,18 +380,24 @@ export function InsightsView({
                   const pct = summary.expense > 0 ? Math.round((row.amount / summary.expense) * 100) : 0;
                   return (
                     <li key={row.id}>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-sm text-fg">{paymentLabel(row.id)}</span>
-                        <span className="text-xs tabular-nums text-muted">
-                          {money(row.amount)} · {pct}%
+                      <button
+                        type="button"
+                        onClick={() => setPaymentId(row.id)}
+                        className="w-full rounded-xl py-1 text-left"
+                      >
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm text-fg">{paymentLabel(row.id)}</span>
+                          <span className="text-xs tabular-nums text-muted">
+                            {money(row.amount)} · {pct}%
+                          </span>
                         </span>
-                      </div>
-                      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-raised">
-                        <span
-                          className="block h-full rounded-full bg-expense/80"
-                          style={{ width: `${Math.max((row.amount / max) * 100, 4)}%` }}
-                        />
-                      </span>
+                        <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-raised">
+                          <span
+                            className="block h-full rounded-full bg-expense/80"
+                            style={{ width: `${Math.max((row.amount / max) * 100, 4)}%` }}
+                          />
+                        </span>
+                      </button>
                     </li>
                   );
                 })}
@@ -445,6 +462,25 @@ export function InsightsView({
               <p className="py-8 text-center text-sm text-muted">No entries this month.</p>
             ) : (
               <GroupedList items={categoryRows} onOpen={openEdit} />
+            )}
+          </DrawerBody>
+        </DrawerContent>
+      </Drawer>
+      <Drawer open={paymentId !== null} onOpenChange={(next) => { if (!next) setPaymentId(null); }}>
+        <DrawerContent>
+          <DrawerHeader>
+            <DrawerTitle>{paymentId ? paymentLabel(paymentId) : ""}</DrawerTitle>
+            <DrawerDescription>
+              {paymentRows.length === 0
+                ? "Nothing paid this way this month."
+                : `${money(paymentTotal)} · ${paymentRows.length} ${paymentRows.length === 1 ? "entry" : "entries"}`}
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerBody>
+            {paymentRows.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted">No entries this month.</p>
+            ) : (
+              <GroupedList items={paymentRows} onOpen={openEdit} />
             )}
           </DrawerBody>
         </DrawerContent>
