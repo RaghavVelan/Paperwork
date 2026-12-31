@@ -6,6 +6,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recha
 import { EmptyState } from "@/components/empty-state";
 import { GroupedList } from "@/components/grouped-list";
 import { CategoryIcon } from "@/components/category-icon";
+import { SavingsView, savingsTotal } from "@/components/savings-view";
 import { YearView } from "@/components/year-insights";
 import {
   Drawer,
@@ -50,8 +51,8 @@ export function InsightsView({
   canGoForward: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
-  span: "month" | "year";
-  onSpan: (span: "month" | "year") => void;
+  span: "month" | "year" | "savings";
+  onSpan: (span: "month" | "year" | "savings") => void;
   year: string;
   canGoYearForward: boolean;
   onPrevYear: () => void;
@@ -161,37 +162,47 @@ export function InsightsView({
     (sum, row) => sum + row.income - row.expense,
     0,
   );
+  const saved = savingsTotal(transactions);
   const shownNet = span === "year" ? yearNet : net;
-  const title = span === "year" ? year : format(parseISODate(`${month}-01`), "MMMM, yyyy");
+  const title =
+    span === "savings" ? "Savings" : span === "year" ? year : format(parseISODate(`${month}-01`), "MMMM, yyyy");
 
   return (
     <div className="flex flex-col gap-4 px-4 pt-2 pb-8">
       <div className="flex items-end justify-between gap-3">
         <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            aria-label={span === "year" ? "Previous year" : "Previous month"}
-            onClick={span === "year" ? onPrevYear : onPrevMonth}
-            className="grid size-7 place-items-center rounded-full text-muted"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
+          {span === "savings" ? null : (
+            <button
+              type="button"
+              aria-label={span === "year" ? "Previous year" : "Previous month"}
+              onClick={span === "year" ? onPrevYear : onPrevMonth}
+              className="grid size-7 place-items-center rounded-full text-muted"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+          )}
           <h1 className="font-display text-xl font-semibold tracking-tight text-fg">{title}</h1>
-          <button
-            type="button"
-            aria-label={span === "year" ? "Next year" : "Next month"}
-            disabled={span === "year" ? !canGoYearForward : !canGoForward}
-            onClick={span === "year" ? onNextYear : onNextMonth}
-            className="grid size-7 place-items-center rounded-full text-muted disabled:opacity-30"
-          >
-            <ChevronRight className="size-4" />
-          </button>
+          {span === "savings" ? null : (
+            <button
+              type="button"
+              aria-label={span === "year" ? "Next year" : "Next month"}
+              disabled={span === "year" ? !canGoYearForward : !canGoForward}
+              onClick={span === "year" ? onNextYear : onNextMonth}
+              className="grid size-7 place-items-center rounded-full text-muted disabled:opacity-30"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          )}
         </div>
         <p className="pb-0.5 text-right text-xs text-muted">
-          {span === "year" ? "This year" : "This month"}{" "}
-          <span className={cn("font-medium tabular-nums", shownNet < 0 ? "text-expense" : "text-fg")}>
-            {shownNet < 0 ? "−" : ""}
-            {money(Math.abs(shownNet))}
+          {span === "savings" ? "All time" : span === "year" ? "This year" : "This month"}{" "}
+          <span
+            className={cn(
+              "font-medium tabular-nums",
+              span === "savings" ? "text-invest" : shownNet < 0 ? "text-expense" : "text-fg",
+            )}
+          >
+            {span === "savings" ? money(saved) : `${shownNet < 0 ? "−" : ""}${money(Math.abs(shownNet))}`}
           </span>
         </p>
       </div>
@@ -214,6 +225,14 @@ export function InsightsView({
             <span className="mr-1.5 inline-block size-1.5 rounded-full bg-income align-middle" />
             Monthly
           </button>
+          <button
+            type="button"
+            onClick={() => onSpan("savings")}
+            className={span === "savings" ? "font-medium text-fg" : "text-muted"}
+          >
+            <span className="mr-1.5 inline-block size-1.5 rounded-full bg-invest align-middle" />
+            Savings
+          </button>
         </div>
         <button
           type="button"
@@ -225,7 +244,9 @@ export function InsightsView({
         </button>
       </div>
 
-      {span === "year" ? (
+      {span === "savings" ? (
+        <SavingsView transactions={transactions} onOpen={openEdit} />
+      ) : span === "year" ? (
         <YearView
           embedded
           eyebrow="Insights"

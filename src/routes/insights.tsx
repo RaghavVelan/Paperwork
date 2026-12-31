@@ -26,7 +26,7 @@ function InsightsPage() {
   const openNew = useSheetStore((s) => s.openNew);
   const { monthKey: currentMonth, todayIso } = useSettings();
   const [picked, setPicked] = useState<string | null>(null);
-  const [span, setSpan] = useState<"month" | "year">("month");
+  const [span, setSpan] = useState<"month" | "year" | "savings">("month");
 
   useEffect(() => {
     if (!requested || requested > currentMonth) return;
